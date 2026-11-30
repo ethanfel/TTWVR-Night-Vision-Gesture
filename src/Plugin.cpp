@@ -33,8 +33,10 @@ struct HostLayout {
     const char *version;
     DWORD timestamp, imageSize;
     unsigned xrTable, vrTable, xrFrameValidStore, vrFrameValidStore, wheelOpen;
+    BYTE xrStoreModRM = 0x86; // mov [esi + disp32], al
 };
 constexpr HostLayout layouts[] = {
+    {"1.1.9", 0x6b0b6d02, 0x208a000, 0xd82bd0, 0xd82d98, 0x846367, 0x81e694, 0x14e3f95, 0x87}, // OpenXR uses edi.
     {"1.1.8", 0x6b07a53e, 0x1ffa000, 0xcf62e8, 0xcf6450, 0x8302bb, 0x80b0f4, 0x1456e05},
     {"1.1.7", 0x6afa9b4f, 0x1d84000, 0xaf3568, 0xaf36d0, 0x6f0e9b, 0x6cbbb4, 0x124a975},
 };
@@ -179,12 +181,13 @@ bool initialize() {
     // Both controller backends store Frame::valid at the same offset. Check the
     // instructions in the host itself, since other addons can wrap the poll slots.
     static_assert(offsetof(Frame, valid) == 0x12c);
-    constexpr unsigned char storeValid[]{0x88,0x86,0x2c,0x01,0x00,0x00};
+    constexpr unsigned char vrStoreValid[]{0x88,0x86,0x2c,0x01,0x00,0x00};
     for (const auto &candidate : layouts) {
+        const unsigned char xrStoreValid[]{0x88,candidate.xrStoreModRM,0x2c,0x01,0x00,0x00};
         if (nt->FileHeader.TimeDateStamp == candidate.timestamp &&
             nt->OptionalHeader.SizeOfImage == candidate.imageSize &&
-            !std::memcmp(host + candidate.xrFrameValidStore,storeValid,sizeof storeValid) &&
-            !std::memcmp(host + candidate.vrFrameValidStore,storeValid,sizeof storeValid)) {
+            !std::memcmp(host + candidate.xrFrameValidStore,xrStoreValid,sizeof xrStoreValid) &&
+            !std::memcmp(host + candidate.vrFrameValidStore,vrStoreValid,sizeof vrStoreValid)) {
             layout = &candidate;
             break;
         }
